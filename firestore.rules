@@ -37,6 +37,10 @@ service cloud.firestore {
       }
     }
 
+    match /schoolSlugs/{slug} {
+      allow read, write: if canWrite();
+    }
+
     match /auditLog/{logId} {
       allow read: if isAdmin();
       allow create: if request.auth != null; // Server Actions write on behalf of admin
