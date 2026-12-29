@@ -1,6 +1,8 @@
+// src/app/admin/(protected)/layout.tsx
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { io } from "next/cache";
 import { ExternalLink, LayoutDashboard } from "lucide-react";
 import { SignOutButton } from "@/components/admin/sign-out-button";
 import {
@@ -14,6 +16,14 @@ async function ProtectedAdminGate({
 }: {
   children: React.ReactNode;
 }) {
+  // Register a dynamic I/O signal before the session verification.
+  // verifySessionCookie(..., true) reads Date.now() internally for
+  // revocation checking, which Next.js 16 Cache Components forbids
+  // during prerendering. `await io()` forces this component to
+  // suspend and resolve at request time inside the parent Suspense
+  // boundary, so the layout shell can still prerender.
+  await io();
+
   let session;
   try {
     session = await verifyAdminSession();
