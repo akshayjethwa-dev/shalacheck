@@ -1,18 +1,19 @@
 // src/app/admin/layout.tsx
-import { redirect } from "next/navigation";
-import { verifyAdminSession } from "@/lib/auth/verify-admin";
+import type { Metadata } from "next";
 
-export const metadata = { robots: { index: false, follow: false } };
+export const metadata: Metadata = {
+  title: "Admin · ShalaCheck",
+  robots: { index: false, follow: false },
+};
 
-export default async function AdminLayout({
+export default function AdminRootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  try {
-    await verifyAdminSession();
-  } catch {
-    redirect("/admin/login");
-  }
-  return <div className="admin-shell">{children}</div>;
+  return (
+    <div className="admin-shell min-h-screen bg-background text-foreground">
+      {children}
+    </div>
+  );
 }
