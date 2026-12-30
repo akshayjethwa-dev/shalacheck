@@ -1,3 +1,4 @@
+// src/lib/claims/security.ts
 import "server-only";
 import crypto from "crypto";
 import { db } from "@/lib/firebase/admin";
@@ -5,25 +6,71 @@ import { db } from "@/lib/firebase/admin";
 const CLAIM_RATE_LIMIT_MAX = 5;
 const CLAIM_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
 
+// Used only as a dev fallback when RATE_LIMIT_SALT is not set. In production,
+// the salt MUST come from the environment so all instances hash the same IP
+// to the same value.
 const runtimeSalt = crypto.randomBytes(32).toString("hex");
 const memoryBuckets = new Map<string, number[]>();
 
+function getRateLimitSalt(): string {
+  const envSalt = process.env.RATE_LIMIT_SALT?.trim();
+  if (envSalt) return envSalt;
+
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "RATE_LIMIT_SALT is not set. Without a shared salt, rate limiting " +
+        "breaks across App Hosting instances (each instance would hash the " +
+        "same IP to a different value). Set RATE_LIMIT_SALT in your " +
+        "environment before deploying.",
+    );
+  }
+
+  console.warn(
+    "[ShalaCheck] RATE_LIMIT_SALT is not set — using a per-process random " +
+      "salt. Acceptable for local dev only. Rate limiting will not work " +
+      "correctly across restarts or instances.",
+  );
+  return runtimeSalt;
+}
+
 export function hashClientIp(ip: string): string {
-  const salt = process.env.RATE_LIMIT_SALT?.trim() || runtimeSalt;
+  const salt = getRateLimitSalt();
   return crypto
     .createHmac("sha256", salt)
     .update(ip.trim() || "unknown")
     .digest("hex");
 }
 
+/**
+ * Returns the client IP, or "unknown" if it cannot be determined.
+ *
+ * Trust order:
+ *  1. On Firebase App Hosting (detected via FIREBASE_CONFIG env var), the
+ *     platform proxy sets `x-fah-client-ip` after the client request — a
+ *     client cannot spoof it. Trust it first.
+ *  2. Outside Firebase, `x-forwarded-for` is client-controllable and can
+ *     be spoofed. Use it only in development (local proxy / dev tools).
+ *  3. `x-real-ip` is set by some proxies — trust it as a lower-priority
+ *     fallback so a dev with Nginx in front still gets a real IP.
+ */
 export function extractRequestIp(headers: Headers): string {
-  const forwarded = headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
+  const isFirebase = Boolean(process.env.FIREBASE_CONFIG);
+  if (isFirebase) {
+    const fahIp = headers.get("x-fah-client-ip")?.trim();
+    if (fahIp) return fahIp;
   }
+
+  if (process.env.NODE_ENV !== "production") {
+    const forwarded = headers.get("x-forwarded-for");
+    if (forwarded) {
+      const first = forwarded.split(",")[0]?.trim();
+      if (first) return first;
+    }
+  }
+
   const realIp = headers.get("x-real-ip")?.trim();
   if (realIp) return realIp;
+
   return "unknown";
 }
 
@@ -136,7 +183,10 @@ export async function verifyRecaptchaV3(
   }
 
   if (!token || !token.trim()) {
-    return { ok: false, error: "Verification token missing. Please refresh and try again." };
+    return {
+      ok: false,
+      error: "Verification token missing. Please refresh and try again.",
+    };
   }
 
   try {
@@ -144,15 +194,21 @@ export async function verifyRecaptchaV3(
       secret,
       response: token.trim(),
     });
-    const res = await fetch("https://www.google.com/recaptcha/api/siteverify", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body,
-      cache: "no-store",
-    });
+    const res = await fetch(
+      "https://www.google.com/recaptcha/api/siteverify",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body,
+        cache: "no-store",
+      }
+    );
 
     if (!res.ok) {
-      return { ok: false, error: "Could not verify security check. Please try again." };
+      return {
+        ok: false,
+        error: "Could not verify security check. Please try again.",
+      };
     }
 
     const data = (await res.json()) as {
@@ -162,7 +218,10 @@ export async function verifyRecaptchaV3(
     };
 
     if (!data.success) {
-      return { ok: false, error: "Security verification failed. Please retry." };
+      return {
+        ok: false,
+        error: "Security verification failed. Please retry.",
+      };
     }
     if (data.action && data.action !== expectedAction) {
       return { ok: false, error: "Security verification action mismatch." };
@@ -179,7 +238,10 @@ export async function verifyRecaptchaV3(
     return { ok: true, score };
   } catch (err) {
     console.warn("[ShalaCheck] reCAPTCHA verification error:", err);
-    return { ok: false, error: "Security check temporarily unavailable. Please retry." };
+    return {
+      ok: false,
+      error: "Security check temporarily unavailable. Please retry.",
+    };
   }
 }
 

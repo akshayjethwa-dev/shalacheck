@@ -30,20 +30,43 @@ service cloud.firestore {
         allow read, write: if isAdmin();   // PII — admin only
       }
 
+      // NOTE: Claims live in the TOP-LEVEL /claims collection, not here.
+      // This nested block is dead code. It used to allow
+      // `create: if true` — a hole that let an attacker bypass the
+      // Server Action's reCAPTCHA and rate limit by writing directly
+      // from the client SDK. Deny everything.
       match /claims/{claimId} {
-        // Public can submit a claim (create only)
-        allow create: if true;
-        allow read, update, delete: if isAdmin();
+        allow read, write: if false;
       }
+    }
+
+    // Top-level claims collection — where claim documents actually live.
+    // All reads and writes go through Server Actions using the Admin SDK
+    // (which bypasses rules). Deny direct client writes so no one can
+    // skip the Server Action's validation, reCAPTCHA, and rate limit.
+    // Admin read is left open in case an admin client component ever
+    // reads claims directly — Server Actions using the Admin SDK don't
+    // need this, but it costs nothing to allow.
+    match /claims/{claimId} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     match /schoolSlugs/{slug} {
       allow read, write: if canWrite();
     }
 
+    // Rate-limit counters: server-only.
+    // Admin SDK bypasses rules, so the Server Action still works.
+    // Clients must never read or write these — otherwise they could
+    // reset their own counter by writing count: 0.
+    match /rateLimits/{docId} {
+      allow read, write: if false;
+    }
+
     match /auditLog/{logId} {
       allow read: if isAdmin();
-      allow create: if request.auth != null; // Server Actions write on behalf of admin
+      allow create: if request.auth != null;
       allow update, delete: if false;        // Immutable
     }
   }
