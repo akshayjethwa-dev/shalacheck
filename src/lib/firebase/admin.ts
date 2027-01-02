@@ -1,6 +1,7 @@
 // src/lib/firebase/admin.ts
 import "server-only";
 import { initializeApp, getApps, cert, type App } from "firebase-admin/app";
+import { getAuth, type Auth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 
@@ -36,5 +37,6 @@ function initAdmin(): App {
 }
 
 export const adminApp = initAdmin();
+export const adminAuth: Auth = getAuth(adminApp);
 export const db = getFirestore(adminApp);
 export const adminStorage = getStorage(adminApp);

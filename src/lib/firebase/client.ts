@@ -1,7 +1,15 @@
+// src/lib/firebase/client.ts
 "use client";
 
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
-import { connectAuthEmulator, getAuth, type Auth } from "firebase/auth";
+import {
+  connectAuthEmulator,
+  getAuth,
+  RecaptchaVerifier,
+  signInWithPhoneNumber,
+  type Auth,
+  type ConfirmationResult,
+} from "firebase/auth";
 
 const firebaseClientConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -65,4 +73,71 @@ export function getClientAuth(): Auth | null {
   }
 
   return auth;
+}
+
+// ---------------------------------------------------------------------------
+// Phone OTP helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * One verifier per recaptcha container ID. Reusing a RecaptchaVerifier after
+ * a failed attempt throws "auth/argument-error". Clearing before creating a
+ * new one on the same container is the documented reset pattern.
+ */
+const verifiers = new Map<string, RecaptchaVerifier>();
+
+/**
+ * Step 1 of the phone OTP flow.
+ *
+ * @param phoneNumber E.164 format, e.g. "+919876543210"
+ * @param recaptchaContainerId ID of a DOM element that already exists on the
+ *   page (e.g. "recaptcha-container"). The element must be rendered before
+ *   this function is called — a hidden div is fine.
+ * @returns ConfirmationResult. Hold onto it — you need it for verifyPhoneOtp.
+ */
+export async function sendPhoneOtp(
+  phoneNumber: string,
+  recaptchaContainerId: string
+): Promise<ConfirmationResult> {
+  const auth = getClientAuth();
+  if (!auth) {
+    throw new Error("Firebase Auth is not configured.");
+  }
+
+  // Reset any previous verifier bound to this container.
+  const existing = verifiers.get(recaptchaContainerId);
+  if (existing) {
+    try {
+      existing.clear();
+    } catch {
+      // Verifier already destroyed; ignore and create a fresh one.
+    }
+    verifiers.delete(recaptchaContainerId);
+  }
+
+  const verifier = new RecaptchaVerifier(auth, recaptchaContainerId, {
+    size: "invisible",
+    callback: () => {
+      // reCAPTCHA challenge resolved — signInWithPhoneNumber proceeds.
+    },
+  });
+  verifiers.set(recaptchaContainerId, verifier);
+
+  return signInWithPhoneNumber(auth, phoneNumber, verifier);
+}
+
+/**
+ * Step 2 of the phone OTP flow.
+ *
+ * @param confirmation The object returned by sendPhoneOtp.
+ * @param code The 6-digit code the user received.
+ * @returns A fresh Firebase ID token. Send this as `Authorization: Bearer <token>`
+ *   to your API route, which verifies it with adminAuth.verifyIdToken().
+ */
+export async function verifyPhoneOtp(
+  confirmation: ConfirmationResult,
+  code: string
+): Promise<string> {
+  const credential = await confirmation.confirm(code);
+  return credential.user.getIdToken();
 }

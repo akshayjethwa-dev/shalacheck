@@ -30,6 +30,10 @@ service cloud.firestore {
         allow read, write: if isAdmin();   // PII — admin only
       }
 
+      // NOTE: Reviews are TOP-LEVEL in /schoolReviews, not nested here.
+      // Do not add a nested /schools/{id}/reviews rule — the API route
+      // writes to /schoolReviews and that is the single source of truth.
+
       // NOTE: Claims live in the TOP-LEVEL /claims collection, not here.
       // This nested block is dead code. It used to allow
       // `create: if true` — a hole that let an attacker bypass the
@@ -44,9 +48,6 @@ service cloud.firestore {
     // All reads and writes go through Server Actions using the Admin SDK
     // (which bypasses rules). Deny direct client writes so no one can
     // skip the Server Action's validation, reCAPTCHA, and rate limit.
-    // Admin read is left open in case an admin client component ever
-    // reads claims directly — Server Actions using the Admin SDK don't
-    // need this, but it costs nothing to allow.
     match /claims/{claimId} {
       allow read: if isAdmin();
       allow write: if false;
@@ -57,9 +58,6 @@ service cloud.firestore {
     }
 
     // Rate-limit counters: server-only.
-    // Admin SDK bypasses rules, so the Server Action still works.
-    // Clients must never read or write these — otherwise they could
-    // reset their own counter by writing count: 0.
     match /rateLimits/{docId} {
       allow read, write: if false;
     }
@@ -77,7 +75,7 @@ service cloud.firestore {
 
     match /schoolScores/{schoolId} {
       allow read: if true;
-      allow write: if false; // Server-only via Admin SDK recomputation job & Server Action
+      allow write: if false; // Server-only via Admin SDK
     }
 
     // Reviewer Phone OTP auth collections: strictly server-only via Admin SDK.
@@ -95,8 +93,25 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // ---------------------------------------------------------------------
+    // Reviews (top-level collection)
+    // ---------------------------------------------------------------------
+    // All writes go through the API route at /api/reviews/submit which
+    // verifies the Firebase ID token with the Admin SDK and writes the
+    // review with status: 'pending'. The Admin SDK bypasses rules, so
+    // `allow write: if false` blocks every direct client write without
+    // affecting the API route.
+    //
+    // Public read is limited to `status == 'published'`. IMPORTANT: any
+    // client-side query must include `where('status', '==', 'published')`
+    // or the rule evaluation will fail for the whole query. Server
+    // Components using the Admin SDK bypass rules and can read anything.
+    //
+    // Admin read is open so the moderation queue at /admin/reviews works
+    // from client components if needed.
     match /schoolReviews/{reviewId} {
-      allow read, write: if false;
+      allow read: if resource.data.status == 'published' || isAdmin();
+      allow write: if false;
     }
 
     match /moderationAlerts/{alertId} {
@@ -106,16 +121,24 @@ service cloud.firestore {
 
     match /moderationTickets/{ticketId} {
       allow read: if isAdmin();
-      allow write: if false; // Server-only via Admin SDK (flagging creates tickets only)
+      allow write: if false; // Server-only via Admin SDK
     }
 
     match /reviewHelpfulVotes/{voteId} {
-      allow read, write: if false; // Server-only via Admin SDK (one helpful vote per account)
+      allow read, write: if false; // Server-only via Admin SDK
     }
 
+    // ---------------------------------------------------------------------
+    // Audit log
+    // ---------------------------------------------------------------------
+    // Previously this had `create: if request.auth != null`. That was fine
+    // when only admins existed, but now parents are Firebase-authenticated
+    // via phone OTP — they would be able to write arbitrary audit entries.
+    // Every legitimate write goes through a Server Action using the Admin
+    // SDK, which bypasses rules. Lock it down.
     match /auditLog/{logId} {
       allow read: if isAdmin();
-      allow create: if request.auth != null;
+      allow create: if false;
       allow update, delete: if false;        // Immutable
     }
   }
