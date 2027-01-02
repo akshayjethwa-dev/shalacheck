@@ -2,6 +2,7 @@
 import type { Metadata } from "next";
 import { computeSchoolLatestFrcSummary } from "@/lib/fees/school-card-summary";
 import { formatInrFee } from "@/lib/fees/grouping";
+import { buildSchoolTabHref, type SchoolTabId } from "@/lib/schools/tabs";
 import type { FeeSchedule, School } from "@/types";
 
 const DEFAULT_SITE_URL = "https://shalacheck.in";
@@ -44,9 +45,10 @@ export function truncateDescription(text: string, maxLength = 160): string {
 
 export function buildHomeMetadata(): Metadata {
   const siteUrl = getSiteUrl();
-  const title = "ShalaCheck — School Fee Transparency & FRC Records";
+  const title =
+    "ShalaCheck — Schools in Anand & Vallabh Vidyanagar | Fees, Infrastructure & Data";
   const description = truncateDescription(
-    "Compare official FRC-approved school fees, multi-year histories, and receipt-verified parent reports across Gujarat schools. Read how we verify."
+    "Compare schools in Anand and Vallabh Vidyanagar by fees, infrastructure, teacher-student ratio, and verified disclosures. Read how we verify."
   );
 
   return {
@@ -70,6 +72,58 @@ export function buildHomeMetadata(): Metadata {
   };
 }
 
+export function buildStaticPageMetadata(params: {
+  path: string;
+  title: string;
+  description: string;
+  robots?: Metadata["robots"];
+}): Metadata {
+  const siteUrl = getSiteUrl();
+  const canonicalUrl = `${siteUrl}${params.path}`;
+  const description = truncateDescription(params.description, 160);
+
+  return {
+    title: params.title,
+    description,
+    ...(params.robots ? { robots: params.robots } : {}),
+    alternates: {
+      canonical: params.path,
+    },
+    openGraph: {
+      type: "website",
+      siteName: "ShalaCheck",
+      title: params.title,
+      description,
+      url: canonicalUrl,
+    },
+    twitter: {
+      card: "summary",
+      title: params.title,
+      description,
+    },
+  };
+}
+
+/**
+ * Curated comparison pages (Epic 13) are explicitly indexable, unlike
+ * user-generated `/compare?schools=...` URLs which carry `noindex`.
+ */
+export function buildCuratedCompareMetadata(params: {
+  slug: string;
+  title: string;
+  description: string;
+}): Metadata {
+  return buildStaticPageMetadata({
+    path: `/compare/${params.slug}`,
+    title: params.title,
+    description: params.description,
+    robots: {
+      index: true,
+      follow: true,
+    },
+  });
+}
+
 function getLatestAcademicYear(schedules: FeeSchedule[]): string {
   const publishedYears: string[] = [];
   for (const s of schedules) {
@@ -89,29 +143,64 @@ function getLatestAcademicYear(schedules: FeeSchedule[]): string {
 
 export function buildSchoolMetadata(
   school: School,
-  schedules: FeeSchedule[]
+  schedules: FeeSchedule[],
+  options?: { reviewCount?: number; ptr?: number | null; tab?: SchoolTabId }
 ): Metadata {
   const siteUrl = getSiteUrl();
-  const canonicalPath = `/schools/${school.slug}`;
+  const tab: SchoolTabId = options?.tab ?? "overview";
+  const canonicalPath = buildSchoolTabHref(school.slug, tab);
   const canonicalUrl = `${siteUrl}${canonicalPath}`;
   const summary = computeSchoolLatestFrcSummary(schedules);
   const yearLabel = summary?.year ?? getLatestAcademicYear(schedules);
+  const reviewCount = options?.reviewCount ?? 0;
+  const ptr =
+    typeof options?.ptr === "number" && Number.isFinite(options.ptr)
+      ? options.ptr
+      : null;
 
-  const defaultTitle = `${school.name} Fees ${yearLabel} | FRC Approved + Parent-Reported | ShalaCheck`;
-  const title = school.seo?.title?.trim() || defaultTitle;
+  const defaultTitle =
+    tab === "fees"
+      ? `${school.name} Fees (${yearLabel}) — Official FRC & Tuition Data | ShalaCheck`
+      : tab === "facts"
+        ? `${school.name} School Facts — Infrastructure & Teachers | ShalaCheck`
+        : tab === "parent-experience"
+          ? reviewCount > 0
+            ? `${school.name} Parent Experience & Reviews | ShalaCheck`
+            : `${school.name} Parent Experience | ShalaCheck`
+          : tab === "compare"
+            ? `Compare ${school.name} — Fees & School Facts | ShalaCheck`
+            : `${school.name} Fees, Reviews & Infrastructure ${yearLabel} | ShalaCheck`;
+  const title =
+    tab === "overview" ? school.seo?.title?.trim() || defaultTitle : defaultTitle;
 
   const locationPart = school.location.city ? ` in ${school.location.city}` : "";
   const feeRangePart = summary
     ? summary.minFee === summary.maxFee
-      ? ` Latest FRC fee: ${formatInrFee(summary.minFee)} (${summary.year}).`
-      : ` Latest FRC fees: ${formatInrFee(summary.minFee)}–${formatInrFee(
+      ? ` Fees: ${formatInrFee(summary.minFee)} (${summary.year}).`
+      : ` Fees: ${formatInrFee(summary.minFee)}–${formatInrFee(
           summary.maxFee
         )} (${summary.year}).`
     : "";
+  const ptrPart = ptr !== null ? ` PTR: ${ptr}:1.` : "";
+  const reviewsPart =
+    reviewCount > 0
+      ? ` ${reviewCount} verified ${reviewCount === 1 ? "review" : "reviews"}.`
+      : "";
 
-  const defaultDescription = `Check ${school.name}${locationPart} (${school.board}, ${school.medium}) fee structure.${feeRangePart} View multi-year history and parent reports.`;
+  const defaultDescription =
+    tab === "fees"
+      ? `${school.name}${locationPart}: fees, multi-year tuition history, infrastructure, and teacher-student ratio.${feeRangePart}`
+      : tab === "facts"
+        ? `${school.name}${locationPart} (${school.board}, ${school.medium}): infrastructure, campus area, teacher-student ratio.${ptrPart}`
+        : tab === "parent-experience"
+          ? `${school.name}${locationPart} (${school.board}): parent reviews, fees, and verified disclosures.${reviewsPart}`
+          : tab === "compare"
+            ? `Compare ${school.name}${locationPart} against other schools on fees, infrastructure, and teacher-student ratio.`
+            : `${school.name}${locationPart} (${school.board}).${feeRangePart}${ptrPart}${reviewsPart} Compare official disclosures and parent reviews.`;
   const description = truncateDescription(
-    school.seo?.description?.trim() || defaultDescription,
+    tab === "overview"
+      ? school.seo?.description?.trim() || defaultDescription
+      : defaultDescription,
     160
   );
 
@@ -145,8 +234,8 @@ export function buildSchoolMetadata(
 }
 
 /**
- * Builds Schema.org EducationalOrganization JSON-LD for a published school.
- * Deliberately omits aggregateRating until verified public reviews exist.
+ * Builds Schema.org School/EducationalOrganization JSON-LD for a published school.
+ * Intentionally emits ONLY name, address, and url — never aggregateRating or review.
  */
 export function buildSchoolEducationalOrgJsonLd(school: School) {
   const siteUrl = getSiteUrl();
@@ -168,28 +257,82 @@ export function buildSchoolEducationalOrgJsonLd(school: School) {
     addressParts.postalCode = school.location.pincode.trim();
   }
 
-  const jsonLd: Record<string, unknown> = {
+  return {
     "@context": "https://schema.org",
-    "@type": "EducationalOrganization",
+    "@type": ["School", "EducationalOrganization"],
     name: school.name,
     url,
     address: addressParts,
   };
+}
 
-  if (
-    typeof school.location.lat === "number" &&
-    Number.isFinite(school.location.lat) &&
-    typeof school.location.lng === "number" &&
-    Number.isFinite(school.location.lng)
-  ) {
-    jsonLd.geo = {
-      "@type": "GeoCoordinates",
-      latitude: school.location.lat,
-      longitude: school.location.lng,
-    };
-  }
+export interface SchoolFaqItem {
+  question: string;
+  answer: string;
+}
 
-  return jsonLd;
+export function buildSchoolFaqItems(params: {
+  school: School;
+  schedules: FeeSchedule[];
+  ptr?: number | null;
+  teachersTotal?: number | null;
+  enrolmentTotal?: number | null;
+  factsSource?: string | null;
+  factsYear?: string | null;
+}): SchoolFaqItem[] {
+  const { school, schedules, ptr, teachersTotal, enrolmentTotal, factsSource, factsYear } =
+    params;
+  const summary = computeSchoolLatestFrcSummary(schedules);
+
+  const feeAnswer = school.frcNotApplicable
+    ? `Fee Regulatory Committee (FRC) orders are marked not applicable for ${school.name}${school.frcNotApplicableReason ? ` (${school.frcNotApplicableReason})` : ""}.`
+    : summary
+      ? summary.minFee === summary.maxFee
+        ? `Based on the latest published FRC-approved fee schedule (${summary.year}), annual tuition at ${school.name} is ${formatInrFee(summary.minFee)}. Parent-reported extra charges such as transport or books may vary.`
+        : `Based on the latest published FRC-approved fee schedule (${summary.year}), annual tuition at ${school.name} ranges from ${formatInrFee(summary.minFee)} to ${formatInrFee(summary.maxFee)} depending on standard. Parent-reported extra charges may vary.`
+      : `An FRC-approved fee schedule for ${school.name} has not been published on ShalaCheck yet. Check the Fees tab or flag missing data if you have an official fee order.`;
+
+  const sourceSuffix =
+    factsSource && factsYear
+      ? ` (source: ${factsSource}, ${factsYear})`
+      : factsSource
+        ? ` (source: ${factsSource})`
+        : "";
+
+  const ptrAnswer =
+    typeof ptr === "number" && Number.isFinite(ptr)
+      ? typeof teachersTotal === "number" && typeof enrolmentTotal === "number"
+        ? `The reported pupil-teacher ratio (PTR) at ${school.name} is ${ptr}:1, calculated from ${enrolmentTotal.toLocaleString("en-IN")} students and ${teachersTotal.toLocaleString("en-IN")} teachers${sourceSuffix}.`
+        : `The reported pupil-teacher ratio (PTR) at ${school.name} is ${ptr}:1${sourceSuffix}.`
+      : typeof teachersTotal === "number"
+        ? `ShalaCheck records ${teachersTotal.toLocaleString("en-IN")} total teachers at ${school.name}${sourceSuffix}, but total student enrolment is not available to compute the teacher-student ratio yet.`
+        : `Official pupil-teacher ratio (PTR) data for ${school.name} is not available yet. View the School Facts tab for any published disclosures.`;
+
+  return [
+    {
+      question: `How much does ${school.name} cost?`,
+      answer: feeAnswer,
+    },
+    {
+      question: `What is the teacher-student ratio at ${school.name}?`,
+      answer: ptrAnswer,
+    },
+  ];
+}
+
+export function buildSchoolFaqJsonLd(items: ReadonlyArray<SchoolFaqItem>) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: items.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.answer,
+      },
+    })),
+  };
 }
 
 /**

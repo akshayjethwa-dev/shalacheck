@@ -2,10 +2,13 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ShieldCheck } from "lucide-react";
 import { getPublishedSchoolsWithFeeSummary } from "@/lib/data/schools";
 import { buildHomeMetadata } from "@/lib/seo";
 import { SchoolDirectory } from "@/components/public/school-directory";
 import { HowWeVerifySection } from "@/components/public/how-we-verify-section";
+import { SiteHeader } from "@/components/public/site-header";
+import { SiteFooter } from "@/components/public/site-footer";
 
 export async function generateMetadata(): Promise<Metadata> {
   return buildHomeMetadata();
@@ -33,56 +36,23 @@ export default async function HomePage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-6">
-          <Link
-            href="/"
-            className="font-display text-lg font-semibold tracking-tight text-foreground whitespace-nowrap shrink-0"
-          >
-            ShalaCheck
-          </Link>
-
-          <nav
-            aria-label="Primary"
-            className="hidden items-center gap-7 text-sm text-muted-foreground sm:flex"
-          >
-            <Link
-              href="#directory"
-              className="transition-colors hover:text-foreground whitespace-nowrap shrink-0"
-            >
-              Directory
-            </Link>
-            <Link
-              href="#how-we-verify"
-              className="transition-colors hover:text-foreground whitespace-nowrap shrink-0"
-            >
-              How we verify
-            </Link>
-          </nav>
-
-          <Link
-            href="/admin"
-            className="text-sm font-medium text-foreground underline-offset-4 transition-colors hover:underline whitespace-nowrap shrink-0"
-          >
-            Admin Console
-          </Link>
-        </div>
-      </header>
+      <SiteHeader />
 
       <main className="flex-1">
         <section className="border-b border-border py-14 sm:py-20">
           <div className="mx-auto max-w-6xl px-6">
             <div className="max-w-3xl space-y-5">
               <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
-                Public fee ledger · Gujarat schools
+                School decision platform · Anand &amp; Vallabh Vidyanagar
               </p>
               <h1 className="font-display text-4xl font-medium tracking-tight text-foreground sm:text-5xl text-balance leading-[1.12]">
-                Verify official school fees before you enrol.
+                Schools in Anand and Vallabh Vidyanagar — real fees, verified
+                data, parent experience.
               </h1>
               <p className="max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-                Browse Fee Regulatory Committee (FRC) approved tuition ranges,
-                multi-year histories, and parent-reported fee records side by
-                side.
+                Compare approved tuition structures, campus infrastructure,
+                teacher counts, board disclosures, and verified parent
+                experience side by side before you shortlist a school.
               </p>
               <div className="flex flex-wrap items-center gap-6 pt-2 text-sm">
                 <Link
@@ -92,12 +62,33 @@ export default async function HomePage() {
                   Browse schools
                 </Link>
                 <Link
-                  href="#how-we-verify"
+                  href="/compare"
+                  className="inline-flex h-10 items-center justify-center border border-border bg-background px-5 font-medium text-foreground transition-colors hover:bg-muted whitespace-nowrap shrink-0"
+                >
+                  Compare schools
+                </Link>
+                <Link
+                  href="/how-we-verify"
                   className="font-medium text-foreground underline underline-offset-4 transition-colors hover:text-muted-foreground whitespace-nowrap shrink-0"
                 >
                   How we verify
                 </Link>
               </div>
+              <p className="flex items-center gap-2 pt-1 text-xs font-medium text-muted-foreground">
+                <ShieldCheck
+                  className="size-3.5 shrink-0 text-foreground"
+                  aria-hidden="true"
+                />
+                <span>
+                  No school can pay to edit or remove data.{" "}
+                  <Link
+                    href="/how-we-verify"
+                    className="text-foreground underline underline-offset-4 transition-colors hover:text-muted-foreground"
+                  >
+                    Read how we verify
+                  </Link>
+                </span>
+              </p>
             </div>
           </div>
         </section>
@@ -109,33 +100,7 @@ export default async function HomePage() {
         <HowWeVerifySection />
       </main>
 
-      <footer className="border-t border-border py-8">
-        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-6 text-xs text-muted-foreground sm:flex-row sm:items-center">
-          <p className="font-medium text-foreground">
-            ShalaCheck — School Fee Transparency
-          </p>
-          <div className="flex items-center gap-6">
-            <Link
-              href="#directory"
-              className="transition-colors hover:text-foreground whitespace-nowrap shrink-0"
-            >
-              Directory
-            </Link>
-            <Link
-              href="#how-we-verify"
-              className="transition-colors hover:text-foreground whitespace-nowrap shrink-0"
-            >
-              How we verify
-            </Link>
-            <Link
-              href="/admin"
-              className="transition-colors hover:text-foreground whitespace-nowrap shrink-0"
-            >
-              Admin Console
-            </Link>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

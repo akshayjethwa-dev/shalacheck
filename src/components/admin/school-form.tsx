@@ -7,6 +7,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   Circle,
   ExternalLink,
@@ -34,13 +35,14 @@ import {
 } from "@/lib/schemas/school";
 import { evaluateSchoolCompleteness } from "@/lib/schools/completeness";
 import { generateSchoolSlug } from "@/lib/schools/slug";
-import type { FeeSchedule, School } from "@/types";
+import type { FactCompleteness, FeeSchedule, School } from "@/types";
 import { FeeSchedulesPanel } from "./fee-schedules-panel";
 
 interface SchoolFormProps {
   mode: "create" | "edit";
   initialSchool?: School;
   initialFeeSchedules?: FeeSchedule[];
+  factCompleteness?: FactCompleteness;
   dbConfigured: boolean;
 }
 
@@ -63,6 +65,7 @@ export function SchoolForm({
   mode,
   initialSchool,
   initialFeeSchedules = [],
+  factCompleteness,
   dbConfigured,
 }: SchoolFormProps) {
   const router = useRouter();
@@ -932,6 +935,51 @@ export function SchoolForm({
               </li>
             ))}
           </ul>
+
+          {mode === "edit" && factCompleteness && initialSchool && (
+            <div
+              className={`mt-4 rounded-md border p-3 text-xs ${
+                factCompleteness.isLow
+                  ? "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200"
+                  : "border-border bg-muted/25 text-muted-foreground"
+              }`}
+            >
+              <div className="flex items-start gap-2">
+                {factCompleteness.isLow ? (
+                  <AlertTriangle
+                    className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <CheckCircle2
+                    className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                    aria-hidden="true"
+                  />
+                )}
+                <div className="min-w-0 space-y-1">
+                  <p className="font-medium text-foreground dark:text-inherit">
+                    {factCompleteness.isLow
+                      ? `Optional warning: Low facts completeness (${factCompleteness.percentage}%)`
+                      : `Official facts: ${factCompleteness.percentage}% complete (${factCompleteness.filledCount}/${factCompleteness.totalCount})`}
+                  </p>
+                  {factCompleteness.isLow && (
+                    <p className="leading-relaxed text-amber-900 dark:text-amber-200/90">
+                      Does not block publishing. Missing:{" "}
+                      {factCompleteness.missingFields.join(", ")}.
+                    </p>
+                  )}
+                  <Link
+                    href={`/admin/schools/${initialSchool.id}/facts`}
+                    className="inline-block font-medium underline underline-offset-4 hover:opacity-80"
+                  >
+                    {factCompleteness.isLow
+                      ? "Add school facts"
+                      : "Manage school facts"}
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
 
           {mode === "create" ? (
             <p className="mt-5 border-t border-border pt-4 text-xs leading-relaxed text-muted-foreground">

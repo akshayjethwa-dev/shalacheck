@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { io } from "next/cache";
-import { ExternalLink, LayoutDashboard } from "lucide-react";
+import { BarChart3, ExternalLink, Flag, LayoutDashboard, Upload } from "lucide-react";
 import { SignOutButton } from "@/components/admin/sign-out-button";
 import {
   AuthConfigError,
@@ -63,6 +63,27 @@ async function ProtectedAdminGate({
             >
               <LayoutDashboard className="size-4 shrink-0" aria-hidden="true" />
               <span>Overview</span>
+            </Link>
+            <Link
+              href="/admin/facts-import"
+              className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground whitespace-nowrap shrink-0"
+            >
+              <Upload className="size-4 shrink-0" aria-hidden="true" />
+              <span>UDISE+ Import</span>
+            </Link>
+            <Link
+              href="/admin/metrics"
+              className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground whitespace-nowrap shrink-0"
+            >
+              <BarChart3 className="size-4 shrink-0" aria-hidden="true" />
+              <span>Metrics</span>
+            </Link>
+            <Link
+              href="/admin/flags"
+              className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground whitespace-nowrap shrink-0"
+            >
+              <Flag className="size-4 shrink-0" aria-hidden="true" />
+              <span>Data Flags</span>
             </Link>
             <Link
               href="/"

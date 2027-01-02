@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ExternalLink, LayoutDashboard, School, ShieldCheck } from "lucide-react";
+import {
+  ExternalLink,
+  LayoutDashboard,
+  MessageSquareWarning,
+  School,
+  ShieldCheck,
+} from "lucide-react";
 
 export function AdminNav() {
   const pathname = usePathname();
@@ -10,6 +16,7 @@ export function AdminNav() {
   const isOverview = pathname === "/admin";
   const isSchools = pathname.startsWith("/admin/schools");
   const isClaims = pathname.startsWith("/admin/claims");
+  const isReviews = pathname.startsWith("/admin/reviews");
 
   const linkClass = (active: boolean) =>
     active
@@ -32,6 +39,10 @@ export function AdminNav() {
       <Link href="/admin/claims" className={linkClass(isClaims)}>
         <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
         <span>Claims</span>
+      </Link>
+      <Link href="/admin/reviews" className={linkClass(isReviews)}>
+        <MessageSquareWarning className="size-4 shrink-0" aria-hidden="true" />
+        <span>Reviews</span>
       </Link>
       <Link href="/" className={linkClass(false)}>
         <ExternalLink className="size-4 shrink-0" aria-hidden="true" />

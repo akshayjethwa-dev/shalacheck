@@ -10,10 +10,32 @@ import {
   type PublicSchoolCardData,
 } from "@/lib/fees/school-card-summary";
 import {
+  computeFeeGap,
   extractParentReportFeeRecord,
+  pickPrimaryFrcReference,
   type ParentReportFeeRecord,
 } from "@/lib/fees/fee-gap";
-import type { AdminSchoolSummary, FeeSchedule, School } from "@/types";
+import {
+  METHODOLOGY_VERSION,
+  computeOfficialScoreFromFacts,
+  computeParentScoreSummary,
+  extractPtrValue,
+  extractValidRating,
+} from "@/lib/schools/scores";
+import { groupSchoolFactsByYear } from "@/lib/schemas/school-facts";
+import { evaluateFactCompleteness } from "@/lib/schools/fact-completeness";
+import { normalizeSchoolFactsDoc } from "@/lib/data/school-facts";
+import {
+  normalizeStoredSchoolScoreDoc,
+  storedDocToOfficialScoreResult,
+} from "@/lib/data/school-scores";
+import type {
+  AdminSchoolSummary,
+  FeeSchedule,
+  School,
+  SchoolFactsRecord,
+  StoredSchoolScoreDoc,
+} from "@/types";
 
 function serializeTimestamp(value: unknown): string | null {
   if (!value) return null;
@@ -143,27 +165,85 @@ export async function getPublishedSchoolsWithFeeSummary(): Promise<
 
   const firestore = db;
   try {
-    const snap = await firestore
-      .collection("schools")
-      .where("status", "==", "published")
-      .orderBy("name")
-      .get();
+    const [snap, factsSnap, scoresSnap, parentReviewsSnap] = await Promise.all([
+      firestore
+        .collection("schools")
+        .where("status", "==", "published")
+        .orderBy("name")
+        .get(),
+      firestore.collection("schoolFacts").get().catch(() => null),
+      firestore.collection("schoolScores").get().catch(() => null),
+      firestore
+        .collection("schoolReviews")
+        .where("status", "==", "verified")
+        .where("role", "==", "parent")
+        .get()
+        .catch(() => null),
+    ]);
+
+    const pressureBySchoolId = new Map<string, { sum: number; count: number }>();
+    if (parentReviewsSnap) {
+      for (const rDoc of parentReviewsSnap.docs) {
+        const d = (rDoc.data() ?? {}) as Record<string, unknown>;
+        const sid = typeof d.schoolId === "string" ? d.schoolId : "";
+        const pressure = d.academicPressure;
+        if (
+          sid &&
+          typeof pressure === "number" &&
+          Number.isFinite(pressure) &&
+          pressure >= 1 &&
+          pressure <= 5
+        ) {
+          const curr = pressureBySchoolId.get(sid) ?? { sum: 0, count: 0 };
+          curr.sum += pressure;
+          curr.count += 1;
+          pressureBySchoolId.set(sid, curr);
+        }
+      }
+    }
+
+    const factsBySchoolId = new Map<string, SchoolFactsRecord[]>();
+    if (factsSnap) {
+      for (const fDoc of factsSnap.docs) {
+        const record = normalizeSchoolFactsDoc(
+          fDoc.id,
+          (fDoc.data() ?? {}) as Record<string, unknown>
+        );
+        if (!record.schoolId) continue;
+        const list = factsBySchoolId.get(record.schoolId) ?? [];
+        list.push(record);
+        factsBySchoolId.set(record.schoolId, list);
+      }
+    }
+
+    const storedScoresBySchoolId = new Map<string, StoredSchoolScoreDoc>();
+    if (scoresSnap) {
+      for (const sDoc of scoresSnap.docs) {
+        const parsed = normalizeStoredSchoolScoreDoc(
+          sDoc.id,
+          (sDoc.data() ?? {}) as Record<string, unknown>
+        );
+        if (parsed && parsed.methodologyVersion === METHODOLOGY_VERSION) {
+          storedScoresBySchoolId.set(parsed.schoolId, parsed);
+        }
+      }
+    }
 
     const cards = await Promise.all(
       snap.docs.map(async (doc) => {
-        const school = normalizeSchoolDoc(
-          doc.id,
-          doc.data() as Record<string, unknown>
-        );
+        const rawSchoolData = doc.data() as Record<string, unknown>;
+        const school = normalizeSchoolDoc(doc.id, rawSchoolData);
         const schoolRef = firestore.collection("schools").doc(school.id);
 
         let schedules: FeeSchedule[] = [];
         let parentReportCount = 0;
+        let averageRating: number | null = null;
+        const verifiedFeeReports: ParentReportFeeRecord[] = [];
 
         try {
-          const [feeSnap, reportCountSnap] = await Promise.all([
+          const [feeSnap, reportSnap] = await Promise.all([
             schoolRef.collection("feeSchedules").get(),
-            schoolRef.collection("parentReports").count().get(),
+            schoolRef.collection("parentReports").get(),
           ]);
 
           schedules = sortFeeSchedules(
@@ -177,13 +257,154 @@ export async function getPublishedSchoolsWithFeeSummary(): Promise<
               )
               .filter((s) => s.status !== "draft")
           );
-          parentReportCount = reportCountSnap.data().count;
+
+          parentReportCount = reportSnap.docs.length;
+          const ratings: number[] = [];
+          for (const reportDoc of reportSnap.docs) {
+            const rawReport = (reportDoc.data() ?? {}) as Record<string, unknown>;
+            const rating = extractValidRating(rawReport);
+            if (rating !== null) {
+              ratings.push(rating);
+            }
+            const feeRecord = extractParentReportFeeRecord(
+              reportDoc.id,
+              rawReport
+            );
+            if (feeRecord && feeRecord.receiptVerified) {
+              verifiedFeeReports.push(feeRecord);
+            }
+          }
+          if (ratings.length > 0) {
+            averageRating =
+              ratings.reduce((sum, val) => sum + val, 0) / ratings.length;
+          }
         } catch (err) {
           console.warn(
             `[ShalaCheck] Failed to load fee summary for school "${school.id}":`,
             err
           );
         }
+
+        const schoolFactRecords = factsBySchoolId.get(school.id) ?? [];
+        const latestOfficialGroup = groupSchoolFactsByYear(
+          schoolFactRecords.filter(
+            (r) => r.source === "UDISE+" || r.source === "CBSE_DISCLOSURE"
+          )
+        )[0];
+        const latestOfficialFields = latestOfficialGroup?.primary.fields;
+
+        const feeSummary = computeSchoolLatestFrcSummary(schedules);
+        const totalTeachers =
+          latestOfficialFields?.teachersTotal ??
+          school.infrastructure.totalTeachers;
+        const campusAreaSqm =
+          latestOfficialFields?.campusAreaSqm ??
+          school.infrastructure.campusAreaSqm;
+        const ptr =
+          latestOfficialFields?.ptr ??
+          extractPtrValue(rawSchoolData, totalTeachers);
+        const storedScoreDoc = storedScoresBySchoolId.get(school.id);
+        const officialScore = storedScoreDoc
+          ? storedDocToOfficialScoreResult(storedScoreDoc)
+          : computeOfficialScoreFromFacts(schoolFactRecords);
+        const parentScore = storedScoreDoc?.parent
+          ? computeParentScoreSummary({
+              reviewCount: storedScoreDoc.parent.reviewCount,
+              averageRating: storedScoreDoc.parent.averageRating,
+            })
+          : computeParentScoreSummary({
+              reviewCount: parentReportCount,
+              averageRating,
+            });
+        const communityScore =
+          storedScoreDoc?.community && storedScoreDoc.community.reviewCount > 0
+            ? {
+                reviewCount: storedScoreDoc.community.reviewCount,
+                averageRating: storedScoreDoc.community.averageRating,
+              }
+            : undefined;
+
+        const hasFacilityText = (needle: string): boolean | undefined => {
+          const list = school.infrastructure.facilities ?? [];
+          return list.some((f) => f.toLowerCase().includes(needle))
+            ? true
+            : undefined;
+        };
+
+        const keyFacilities: PublicSchoolCardData["keyFacilities"] = {
+          library:
+            typeof latestOfficialFields?.library === "boolean"
+              ? latestOfficialFields.library
+              : hasFacilityText("library"),
+          playground:
+            typeof latestOfficialFields?.playground === "boolean"
+              ? latestOfficialFields.playground
+              : hasFacilityText("playground"),
+          internet:
+            typeof latestOfficialFields?.internet === "boolean"
+              ? latestOfficialFields.internet
+              : hasFacilityText("internet") ?? hasFacilityText("wi-fi") ?? hasFacilityText("wifi"),
+          ramps:
+            typeof latestOfficialFields?.ramps === "boolean"
+              ? latestOfficialFields.ramps
+              : hasFacilityText("ramp"),
+          cctv:
+            typeof latestOfficialFields?.cctv === "boolean"
+              ? latestOfficialFields.cctv
+              : hasFacilityText("cctv"),
+        };
+
+        let feeGapSummary: string | undefined;
+        let feeGapPct: number | null = null;
+        if (verifiedFeeReports.length > 0) {
+          const frcRef = pickPrimaryFrcReference(schedules);
+          const gap = computeFeeGap(verifiedFeeReports, frcRef);
+          if (gap.status === "sufficient") {
+            feeGapPct = gap.gapPercent;
+            const sign = gap.gapAmount > 0 ? "+" : "";
+            const inr = new Intl.NumberFormat("en-IN", {
+              style: "currency",
+              currency: "INR",
+              maximumFractionDigits: 0,
+            }).format(gap.gapAmount);
+            const pctPart =
+              gap.gapPercent !== null
+                ? ` (${gap.gapPercent > 0 ? "+" : ""}${Math.round(gap.gapPercent)}%)`
+                : "";
+            feeGapSummary = `${sign}${inr}${pctPart} · n=${gap.sampleSize}`;
+          }
+        }
+
+        const activitiesCount = Array.isArray(latestOfficialFields?.activities)
+          ? latestOfficialFields.activities.length
+          : undefined;
+
+        const eligibleParentDims =
+          storedScoreDoc?.parent && storedScoreDoc.parent.reviewCount >= 5
+            ? storedScoreDoc.parent.dimensionAverages
+            : undefined;
+        const parentDimensions = eligibleParentDims
+          ? {
+              ...(typeof eligibleParentDims.teachingQuality === "number"
+                ? { teachingQuality: eligibleParentDims.teachingQuality }
+                : {}),
+              ...(typeof eligibleParentDims.safety === "number"
+                ? { safety: eligibleParentDims.safety }
+                : {}),
+              ...(typeof eligibleParentDims.activities === "number"
+                ? { activities: eligibleParentDims.activities }
+                : {}),
+              ...(typeof eligibleParentDims.valueForMoney === "number"
+                ? { valueForMoney: eligibleParentDims.valueForMoney }
+                : {}),
+            }
+          : undefined;
+
+        const pressureEntry = pressureBySchoolId.get(school.id);
+        const parentAcademicPressureAvg =
+          pressureEntry && pressureEntry.count >= 5
+            ? Math.round((pressureEntry.sum / pressureEntry.count) * 100) / 100
+            : undefined;
 
         return {
           id: school.id,
@@ -192,13 +413,41 @@ export async function getPublishedSchoolsWithFeeSummary(): Promise<
           board: school.board,
           medium: school.medium,
           city: school.location.city,
+          claimStatus: school.claimStatus,
           frcNotApplicable: Boolean(school.frcNotApplicable),
-          feeSummary: computeSchoolLatestFrcSummary(schedules),
+          feeSummary,
           hasParentReportedData: hasParentReportedSource(
             schedules,
             parentReportCount
           ),
+          parentReportCount,
           scheduleCount: schedules.length,
+          campusAreaSqm,
+          totalTeachers,
+          ptr,
+          facilities: school.infrastructure.facilities,
+          labels: school.labels,
+          officialScore,
+          parentScore,
+          ...(communityScore ? { communityScore } : {}),
+          ...(typeof school.location.lat === "number" &&
+          Number.isFinite(school.location.lat)
+            ? { lat: school.location.lat }
+            : {}),
+          ...(typeof school.location.lng === "number" &&
+          Number.isFinite(school.location.lng)
+            ? { lng: school.location.lng }
+            : {}),
+          keyFacilities,
+          ...(feeGapSummary ? { feeGapSummary } : {}),
+          ...(feeGapPct !== null ? { feeGapPct } : {}),
+          ...(activitiesCount !== undefined ? { activitiesCount } : {}),
+          ...(parentDimensions && Object.keys(parentDimensions).length > 0
+            ? { parentDimensions }
+            : {}),
+          ...(parentAcademicPressureAvg !== undefined
+            ? { parentAcademicPressureAvg }
+            : {}),
         };
       })
     );
@@ -339,7 +588,24 @@ export async function getAllSchoolsForAdmin(): Promise<AdminSchoolSummary[]> {
 
   const firestore = db;
   try {
-    const snap = await firestore.collection("schools").orderBy("name").get();
+    const [snap, factsSnap] = await Promise.all([
+      firestore.collection("schools").orderBy("name").get(),
+      firestore.collection("schoolFacts").get().catch(() => null),
+    ]);
+
+    const factsBySchoolId = new Map<string, SchoolFactsRecord[]>();
+    if (factsSnap) {
+      for (const fDoc of factsSnap.docs) {
+        const record = normalizeSchoolFactsDoc(
+          fDoc.id,
+          (fDoc.data() ?? {}) as Record<string, unknown>
+        );
+        if (!record.schoolId) continue;
+        const list = factsBySchoolId.get(record.schoolId) ?? [];
+        list.push(record);
+        factsBySchoolId.set(record.schoolId, list);
+      }
+    }
 
     const rows = await Promise.all(
       snap.docs.map(async (doc) => {
@@ -360,10 +626,16 @@ export async function getAllSchoolsForAdmin(): Promise<AdminSchoolSummary[]> {
           feeScheduleCount = 0;
         }
 
+        const schoolFactRecords = factsBySchoolId.get(school.id) ?? [];
+
         return {
           ...school,
           feeScheduleCount,
           completeness: evaluateSchoolCompleteness(school, feeScheduleCount),
+          factCompleteness: evaluateFactCompleteness(
+            schoolFactRecords,
+            school.infrastructure
+          ),
         };
       })
     );

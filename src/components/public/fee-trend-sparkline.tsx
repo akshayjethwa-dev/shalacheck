@@ -147,7 +147,7 @@ export function FeeTrendSparkline({
           return (
             <Link
               key={std.id}
-              href={`/schools/${scheduleSlug}?std=${encodeURIComponent(
+              href={`/schools/${scheduleSlug}?tab=fees&std=${encodeURIComponent(
                 std.id
               )}&schedule=${encodeURIComponent(schedule.id)}#trend-${schedule.id}`}
               scroll={false}

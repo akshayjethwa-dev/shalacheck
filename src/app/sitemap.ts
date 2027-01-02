@@ -2,6 +2,8 @@
 import type { MetadataRoute } from "next";
 import { getPublishedSchools } from "@/lib/data/schools";
 import { getSiteUrl } from "@/lib/seo";
+import { ALL_SEO_LANDING_PAGES } from "@/lib/seo/landing-pages";
+import { CURATED_COMPARE_PAGES } from "@/lib/seo/curated-compares";
 
 function parseValidDate(raw: string | null | undefined): Date | undefined {
   if (!raw) return undefined;
@@ -32,6 +34,23 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     };
   });
 
+  const landingEntries: MetadataRoute.Sitemap = ALL_SEO_LANDING_PAGES.map(
+    (def) => ({
+      url: `${siteUrl}${def.path}`,
+      ...(latestSchoolMod ? { lastModified: latestSchoolMod } : {}),
+      changeFrequency: "daily",
+      priority: 0.9,
+    })
+  );
+
+  const curatedCompareEntries: MetadataRoute.Sitemap =
+    CURATED_COMPARE_PAGES.map((def) => ({
+      url: `${siteUrl}/compare/${def.slug}`,
+      ...(latestSchoolMod ? { lastModified: latestSchoolMod } : {}),
+      changeFrequency: "weekly",
+      priority: 0.85,
+    }));
+
   const staticEntries: MetadataRoute.Sitemap = [
     {
       url: siteUrl,
@@ -39,7 +58,37 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "daily",
       priority: 1,
     },
+    {
+      url: `${siteUrl}/compare`,
+      changeFrequency: "weekly",
+      priority: 0.7,
+    },
+    {
+      url: `${siteUrl}/fit`,
+      changeFrequency: "weekly",
+      priority: 0.75,
+    },
+    {
+      url: `${siteUrl}/how-we-verify`,
+      changeFrequency: "monthly",
+      priority: 0.7,
+    },
+    {
+      url: `${siteUrl}/how-we-score`,
+      changeFrequency: "monthly",
+      priority: 0.7,
+    },
+    {
+      url: `${siteUrl}/claim`,
+      changeFrequency: "weekly",
+      priority: 0.6,
+    },
   ];
 
-  return [...staticEntries, ...schoolEntries];
+  return [
+    ...staticEntries,
+    ...landingEntries,
+    ...curatedCompareEntries,
+    ...schoolEntries,
+  ];
 }

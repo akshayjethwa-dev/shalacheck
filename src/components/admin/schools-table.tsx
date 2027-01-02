@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { BOARD_OPTIONS, STATUS_OPTIONS } from "@/lib/schemas/school";
 import type { AdminSchoolSummary } from "@/types";
+import { FactCompletenessCell } from "./fact-completeness-cell";
 
 interface SchoolsTableProps {
   schools: AdminSchoolSummary[];
@@ -37,6 +38,7 @@ export function SchoolsTable({ schools, dbConfigured }: SchoolsTableProps) {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [boardFilter, setBoardFilter] = useState<string>("all");
   const [cityFilter, setCityFilter] = useState<string>("all");
+  const [factsFilter, setFactsFilter] = useState<string>("all");
 
   const cities = useMemo(() => {
     const unique = new Set<string>();
@@ -63,24 +65,35 @@ export function SchoolsTable({ schools, dbConfigured }: SchoolsTableProps) {
       ) {
         return false;
       }
+      if (factsFilter === "low" && !school.factCompleteness.isLow) {
+        return false;
+      }
+      if (
+        factsFilter === "incomplete" &&
+        school.factCompleteness.percentage === 100
+      ) {
+        return false;
+      }
       if (q && !school.name.toLowerCase().includes(q)) {
         return false;
       }
       return true;
     });
-  }, [schools, searchQuery, statusFilter, boardFilter, cityFilter]);
+  }, [schools, searchQuery, statusFilter, boardFilter, cityFilter, factsFilter]);
 
   const hasActiveFilters =
     searchQuery.trim() !== "" ||
     statusFilter !== "all" ||
     boardFilter !== "all" ||
-    cityFilter !== "all";
+    cityFilter !== "all" ||
+    factsFilter !== "all";
 
   function clearFilters() {
     setSearchQuery("");
     setStatusFilter("all");
     setBoardFilter("all");
     setCityFilter("all");
+    setFactsFilter("all");
   }
 
   return (
@@ -143,6 +156,17 @@ export function SchoolsTable({ schools, dbConfigured }: SchoolsTableProps) {
                 {city}
               </option>
             ))}
+          </select>
+
+          <select
+            value={factsFilter}
+            onChange={(e) => setFactsFilter(e.target.value)}
+            aria-label="Filter by facts completeness"
+            className="h-9 rounded-lg border border-input bg-background px-3 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+          >
+            <option value="all">All facts scores</option>
+            <option value="low">Low facts (&lt; 40%)</option>
+            <option value="incomplete">Incomplete facts (&lt; 100%)</option>
           </select>
 
           {hasActiveFilters && (
@@ -222,7 +246,8 @@ export function SchoolsTable({ schools, dbConfigured }: SchoolsTableProps) {
                   <th className="px-4 py-3">Board</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Claim status</th>
-                  <th className="px-4 py-3">Completeness</th>
+                  <th className="px-4 py-3">Profile</th>
+                  <th className="px-4 py-3">Facts</th>
                   <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
@@ -291,6 +316,13 @@ export function SchoolsTable({ schools, dbConfigured }: SchoolsTableProps) {
                       </div>
                     </td>
 
+                    <td className="px-4 py-3.5 min-w-[160px]">
+                      <FactCompletenessCell
+                        schoolId={school.id}
+                        factCompleteness={school.factCompleteness}
+                      />
+                    </td>
+
                     <td className="px-5 py-3.5 text-right whitespace-nowrap">
                       <div className="inline-flex items-center justify-end gap-1.5">
                         {school.status === "published" && (
@@ -306,6 +338,12 @@ export function SchoolsTable({ schools, dbConfigured }: SchoolsTableProps) {
                             <span className="hidden sm:inline">View</span>
                           </Link>
                         )}
+                        <Link
+                          href={`/admin/schools/${school.id}/facts`}
+                          className="inline-flex h-7 items-center rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted whitespace-nowrap shrink-0"
+                        >
+                          Facts
+                        </Link>
                         <Link
                           href={`/admin/schools/${school.id}/edit`}
                           className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted whitespace-nowrap shrink-0"

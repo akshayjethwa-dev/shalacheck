@@ -1,4 +1,8 @@
 import { computeScheduleGrouping } from "./grouping";
+import type {
+  OfficialScoreResult,
+  ParentScoreResult,
+} from "@/lib/schools/scores";
 import type { FeeSchedule, School } from "@/types";
 
 export interface SchoolLatestFrcSummary {
@@ -15,10 +19,43 @@ export interface PublicSchoolCardData {
   board: School["board"];
   medium: School["medium"];
   city: string;
+  claimStatus?: School["claimStatus"];
   frcNotApplicable: boolean;
   feeSummary: SchoolLatestFrcSummary | null;
   hasParentReportedData: boolean;
+  parentReportCount?: number;
   scheduleCount: number;
+  campusAreaSqm?: number;
+  totalTeachers?: number;
+  ptr?: number | null;
+  facilities?: string[];
+  labels?: School["labels"];
+  officialScore?: OfficialScoreResult;
+  parentScore?: ParentScoreResult;
+  communityScore?: {
+    reviewCount: number;
+    averageRating: number | null;
+  };
+  lat?: number;
+  lng?: number;
+  keyFacilities?: {
+    library?: boolean;
+    playground?: boolean;
+    internet?: boolean;
+    ramps?: boolean;
+    cctv?: boolean;
+  };
+  feeGapSummary?: string;
+  feeGapPct?: number | null;
+  activitiesCount?: number;
+  parentDimensions?: {
+    teachingQuality?: number;
+    safety?: number;
+    activities?: number;
+    valueForMoney?: number;
+  };
+  /** Preference-only average (1–5) from verified parent reviews (n >= 5); never part of quality scores. */
+  parentAcademicPressureAvg?: number;
 }
 
 function yearStart(canonicalYear: string): number {

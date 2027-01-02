@@ -3,9 +3,22 @@
 import { useMemo } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowUpRight, RotateCcw, SearchX, Users } from "lucide-react";
+import {
+  ArrowUpRight,
+  RotateCcw,
+  SearchX,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 import { BOARD_OPTIONS } from "@/lib/schemas/school";
+import {
+  computeParentScoreSummary,
+  getClaimStatusBadge,
+  getRatioOrTeacherMetric,
+} from "@/lib/schools/scores";
 import type { PublicSchoolCardData } from "@/lib/fees/school-card-summary";
+import { AddToCompareButton } from "@/components/public/add-to-compare-button";
+import { NoPaidEditsLink } from "@/components/public/no-paid-edits-link";
 
 const inrFormatter = new Intl.NumberFormat("en-IN", {
   style: "currency",
@@ -119,7 +132,7 @@ export function SchoolDirectory({ schools }: SchoolDirectoryProps) {
               id="directory-heading"
               className="font-display text-2xl font-medium tracking-tight text-foreground sm:text-3xl"
             >
-              Published school directory
+              Schools directory
             </h2>
             <p className="text-sm text-muted-foreground">
               {schools.length === 0
@@ -265,21 +278,28 @@ export function SchoolDirectory({ schools }: SchoolDirectoryProps) {
             No schools published yet
           </h3>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-            Once school profiles and fee schedules are published in the admin
-            console, they will appear here for public comparison.
+            Once school profiles, disclosures, and available fee records are
+            published in the admin console, they will appear here for parents to
+            explore and compare.
           </p>
           <div className="mt-6 flex items-center justify-center gap-6 text-sm">
             <Link
-              href="/admin"
+              href="/how-we-verify"
               className="font-medium text-foreground underline underline-offset-4 transition-colors hover:text-muted-foreground"
             >
-              Open Admin Console
+              How we verify
             </Link>
             <Link
-              href="#how-we-verify"
+              href="/how-we-score"
               className="text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground"
             >
-              How we verify
+              How we score
+            </Link>
+            <Link
+              href="/claim"
+              className="text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground"
+            >
+              Claim your school
             </Link>
           </div>
         </div>
@@ -319,26 +339,90 @@ export function SchoolDirectory({ schools }: SchoolDirectoryProps) {
                   )}`
               : null;
 
+            const ratioMetric = getRatioOrTeacherMetric({
+              ptr: school.ptr,
+              totalTeachers: school.totalTeachers,
+            });
+
+            const officialScore = school.officialScore;
+
+            const parentScore =
+              school.parentScore ??
+              computeParentScoreSummary({
+                reviewCount: school.parentReportCount ?? 0,
+              });
+
+            const claimBadge = getClaimStatusBadge(school.claimStatus);
+
+            const secondaryFacts: string[] = [];
+            if (
+              typeof school.campusAreaSqm === "number" &&
+              school.campusAreaSqm > 0
+            ) {
+              secondaryFacts.push(
+                `${school.campusAreaSqm.toLocaleString("en-IN")} sq m campus`
+              );
+            }
+            if (
+              Array.isArray(school.facilities) &&
+              school.facilities.length > 0
+            ) {
+              secondaryFacts.push(
+                `${school.facilities.length} ${
+                  school.facilities.length === 1 ? "facility" : "facilities"
+                }`
+              );
+            }
+
+            const hasOfficialScoreBadge = Boolean(
+              officialScore &&
+                officialScore.status === "scored" &&
+                officialScore.eligible &&
+                officialScore.label
+            );
+
+            const hasCommunityScoreBadge = Boolean(
+              school.communityScore &&
+                school.communityScore.reviewCount >= 5 &&
+                school.communityScore.averageRating !== null
+            );
+
+            const hasAnyScoreOrReviewBadge =
+              hasOfficialScoreBadge ||
+              parentScore.kind !== "none" ||
+              hasCommunityScoreBadge;
+
             return (
               <article
                 key={school.id}
                 className="group flex flex-col border border-border bg-card p-6 transition-colors hover:border-foreground/40"
               >
+                {/* Top metadata + Claim status badge */}
                 <div className="flex items-start justify-between gap-3">
                   <p className="text-xs font-medium text-muted-foreground">
-                    {school.board} · {school.city || "Location pending"}
+                    {school.board} · {school.medium} ·{" "}
+                    {school.city || "Location pending"}
                   </p>
-                  {school.hasParentReportedData && (
-                    <span
-                      title="Includes parent-reported fee data"
-                      className="inline-flex shrink-0 items-center gap-1 border border-border bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-foreground whitespace-nowrap"
-                    >
-                      <Users className="h-3 w-3" aria-hidden="true" />
-                      Parent-reported
+                  <span
+                    className={`inline-flex shrink-0 items-center gap-1 border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${
+                      school.claimStatus === "verified" ||
+                      school.claimStatus === "claimed"
+                        ? "border-foreground/30 bg-foreground/5 text-foreground"
+                        : "border-border bg-background text-muted-foreground"
+                    }`}
+                  >
+                    {(school.claimStatus === "verified" ||
+                      school.claimStatus === "claimed") && (
+                      <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                    )}
+                    <span>{claimBadge.label}</span>
+                    <span className="text-muted-foreground font-normal">
+                      · {claimBadge.sourceLabel}
                     </span>
-                  )}
+                  </span>
                 </div>
 
+                {/* School name */}
                 <h3 className="mt-3 font-display text-xl font-medium leading-snug text-foreground">
                   <Link
                     href={`/schools/${school.slug}`}
@@ -348,37 +432,138 @@ export function SchoolDirectory({ schools }: SchoolDirectoryProps) {
                   </Link>
                 </h3>
 
-                <div className="mt-6 border-t border-border pt-4">
-                  <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
-                    {feeSummary
-                      ? `Latest FRC fee · ${feeSummary.year}`
-                      : "Latest FRC fee"}
+                {/* Secondary campus facts */}
+                {secondaryFacts.length > 0 && (
+                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                    {secondaryFacts.join(" · ")}
                   </p>
-                  {feeText ? (
-                    <p className="mt-1 font-mono text-lg font-medium text-foreground tabular-nums">
-                      {feeText}
+                )}
+
+                {/* Primary metrics row: Fee headline + PTR/Teachers (omitted if missing) */}
+                <div className="mt-5 grid grid-cols-1 gap-4 border-t border-border pt-4 sm:grid-cols-2">
+                  <div>
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                      {feeSummary
+                        ? `Fee · ${feeSummary.year}`
+                        : "Tuition fee"}{" "}
+                      · Official
                     </p>
-                  ) : (
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Fee data not available
-                    </p>
+                    {feeText ? (
+                      <p className="mt-1 font-mono text-base font-medium text-foreground tabular-nums">
+                        {feeText}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {school.frcNotApplicable
+                          ? "FRC not applicable"
+                          : "Fee data not available"}
+                      </p>
+                    )}
+                  </div>
+
+                  {ratioMetric && (
+                    <div className="sm:border-l sm:border-border sm:pl-4">
+                      <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                        {ratioMetric.label} · {ratioMetric.sourceLabel}
+                      </p>
+                      <p className="mt-1 font-mono text-base font-medium text-foreground tabular-nums">
+                        {ratioMetric.value}
+                      </p>
+                    </div>
                   )}
                 </div>
 
-                <div className="mt-auto flex items-center justify-between gap-4 pt-6 text-xs">
-                  <Link
-                    href={`/schools/${school.slug}`}
-                    className="inline-flex items-center gap-1 font-medium text-foreground underline-offset-4 transition-colors hover:underline"
-                  >
-                    View fee history
-                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Link>
-                  <Link
-                    href="/#how-we-verify"
-                    className="text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline whitespace-nowrap shrink-0"
-                  >
-                    How we verify
-                  </Link>
+                {/* Score & review badges (each with explicit source label; omitted if missing) */}
+                {hasAnyScoreOrReviewBadge ? (
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    {hasOfficialScoreBadge && officialScore?.label && (
+                      <span
+                        title={`${officialScore.displayLabel} (v${officialScore.methodologyVersion})`}
+                        className="inline-flex items-center gap-1.5 border border-border bg-muted/40 px-2.5 py-1 text-[11px] text-foreground whitespace-nowrap"
+                      >
+                        <ShieldCheck
+                          className="h-3 w-3 text-foreground"
+                          aria-hidden="true"
+                        />
+                        <span className="font-mono font-medium tabular-nums">
+                          Score {officialScore.label}
+                        </span>
+                        <span className="text-muted-foreground">
+                          · {officialScore.sourceLabel}
+                        </span>
+                      </span>
+                    )}
+
+                    {parentScore.kind === "score" && (
+                      <span className="inline-flex items-center gap-1.5 border border-border bg-muted/40 px-2.5 py-1 text-[11px] text-foreground whitespace-nowrap">
+                        <Users
+                          className="h-3 w-3 text-foreground"
+                          aria-hidden="true"
+                        />
+                        <span className="font-mono font-medium tabular-nums">
+                          {parentScore.label} (n={parentScore.reviewCount})
+                        </span>
+                        <span className="text-muted-foreground">
+                          · {parentScore.sourceLabel}
+                        </span>
+                      </span>
+                    )}
+
+                    {parentScore.kind === "count_only" && (
+                      <span className="inline-flex items-center gap-1.5 border border-border bg-background px-2.5 py-1 text-[11px] text-foreground whitespace-nowrap">
+                        <Users
+                          className="h-3 w-3 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span className="font-medium tabular-nums">
+                          {parentScore.label}
+                        </span>
+                        <span className="text-muted-foreground">
+                          · {parentScore.sourceLabel}
+                        </span>
+                      </span>
+                    )}
+
+                    {hasCommunityScoreBadge && school.communityScore && (
+                      <span className="inline-flex items-center gap-1.5 border border-border bg-background px-2.5 py-1 text-[11px] text-foreground whitespace-nowrap">
+                        <Users
+                          className="h-3 w-3 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span className="font-mono font-medium tabular-nums">
+                          {school.communityScore.averageRating!.toFixed(2)}/5
+                          (n={school.communityScore.reviewCount})
+                        </span>
+                        <span className="text-muted-foreground">
+                          · Community
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <p className="mt-4 text-xs text-muted-foreground">
+                    Parent experience — not yet available
+                  </p>
+                )}
+
+                <div className="mt-auto pt-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <Link
+                      href={`/schools/${school.slug}`}
+                      className="inline-flex items-center gap-1 font-medium text-foreground underline-offset-4 transition-colors hover:underline"
+                    >
+                      View school profile
+                      <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                    <AddToCompareButton
+                      schoolSlug={school.slug}
+                      schoolName={school.name}
+                      variant="card"
+                    />
+                  </div>
+                  <div className="border-t border-border pt-2.5">
+                    <NoPaidEditsLink />
+                  </div>
                 </div>
               </article>
             );

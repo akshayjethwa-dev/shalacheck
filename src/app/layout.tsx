@@ -24,21 +24,24 @@ const ibmPlexMono = IBM_Plex_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL(getSiteUrl()),
-  title: "ShalaCheck — School Fee Transparency & FRC Records",
+  title:
+    "ShalaCheck — Schools in Anand & Vallabh Vidyanagar | Fees, Infrastructure & Data",
   description:
-    "Compare official FRC-approved school fees, multi-year histories, and receipt-verified parent reports across Gujarat schools. Read how we verify.",
+    "Compare schools in Anand and Vallabh Vidyanagar by fees, infrastructure, teacher-student ratio, and verified disclosures. Read how we verify.",
   openGraph: {
     type: "website",
     siteName: "ShalaCheck",
-    title: "ShalaCheck — School Fee Transparency & FRC Records",
+    title:
+      "ShalaCheck — Schools in Anand & Vallabh Vidyanagar | Fees, Infrastructure & Data",
     description:
-      "Compare official FRC-approved school fees, multi-year histories, and receipt-verified parent reports across Gujarat schools. Read how we verify.",
+      "Compare schools in Anand and Vallabh Vidyanagar by fees, infrastructure, teacher-student ratio, and verified disclosures. Read how we verify.",
   },
   twitter: {
     card: "summary_large_image",
-    title: "ShalaCheck — School Fee Transparency & FRC Records",
+    title:
+      "ShalaCheck — Schools in Anand & Vallabh Vidyanagar | Fees, Infrastructure & Data",
     description:
-      "Compare official FRC-approved school fees, multi-year histories, and receipt-verified parent reports across Gujarat schools. Read how we verify.",
+      "Compare schools in Anand and Vallabh Vidyanagar by fees, infrastructure, teacher-student ratio, and verified disclosures. Read how we verify.",
   },
 };
 

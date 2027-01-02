@@ -1,4 +1,5 @@
 // src/components/public/how-we-verify-section.tsx
+import Link from "next/link";
 import { FileCheck2, Building2, Users, ShieldCheck } from "lucide-react";
 
 const DATA_LAYERS = [
@@ -12,19 +13,19 @@ const DATA_LAYERS = [
   },
   {
     index: "02",
-    title: "School-Submitted Disclosures",
+    title: "School Disclosures & Campus Facts",
     icon: Building2,
     description:
-      "Mandatory public disclosures, campus infrastructure records, and official school fee schedules filed under board affiliation norms such as CBSE and UDISE+.",
-    note: "Cross-checked against published official orders wherever both exist.",
+      "Mandatory public disclosures, campus area, teacher counts, facilities, and official school records filed under board affiliation norms such as CBSE and UDISE+.",
+    note: "Presented alongside official orders so parents can evaluate the whole school.",
   },
   {
     index: "03",
-    title: "Parent-Reported Data",
+    title: "Parent-Reported Data & Experience",
     icon: Users,
     description:
-      "Actual fee receipts and charge breakdowns submitted by parents. Verified and unverified submissions remain clearly labelled and never overwrite official FRC records.",
-    note: "Highlights gaps such as additional charges outside tuition orders.",
+      "Actual fee receipts, charge breakdowns, and verified parent experience records where available. Submissions remain clearly labelled and never overwrite official records.",
+    note: "Shown neutrally as not yet available when a school has zero reports.",
   },
 ] as const;
 
@@ -44,12 +45,12 @@ export function HowWeVerifySection() {
             id="how-we-verify-heading"
             className="font-display text-3xl font-medium tracking-tight text-foreground sm:text-4xl text-balance"
           >
-            How we verify school fee records
+            How we verify school data
           </h2>
           <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
-            ShalaCheck separates fee evidence into three distinct layers so
-            families can tell official regulatory orders apart from school
-            filings and parent-submitted receipts.
+            ShalaCheck separates evidence into three distinct layers so families
+            can tell official regulatory orders apart from campus disclosures,
+            infrastructure facts, and parent-submitted records.
           </p>
         </div>
 
@@ -85,7 +86,7 @@ export function HowWeVerifySection() {
           <div className="flex h-9 w-9 shrink-0 items-center justify-center border border-border text-foreground">
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
           </div>
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <h3 className="font-display text-lg font-medium text-foreground">
               The no-pay-to-delete rule
             </h3>
@@ -96,6 +97,20 @@ export function HowWeVerifySection() {
               official order or verifiable documentary proof — and every edit is
               logged for review.
             </p>
+            <div className="flex flex-wrap items-center gap-5 pt-1 text-xs">
+              <Link
+                href="/how-we-verify"
+                className="font-medium text-foreground underline underline-offset-4 transition-colors hover:text-muted-foreground"
+              >
+                Read full verification guide
+              </Link>
+              <Link
+                href="/how-we-score"
+                className="font-medium text-foreground underline underline-offset-4 transition-colors hover:text-muted-foreground"
+              >
+                How we score schools
+              </Link>
+            </div>
           </div>
         </div>
       </div>

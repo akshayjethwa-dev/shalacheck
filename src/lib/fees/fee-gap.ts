@@ -1,5 +1,9 @@
 import type { FeeSchedule } from "@/types";
 import { computeScheduleGrouping } from "./grouping";
+import {
+  extractAncillaryLineItems,
+  type ParentReportAncillaryCosts,
+} from "./ancillary-costs";
 
 export const MIN_PARENT_REPORTS_FOR_GAP = 3;
 
@@ -11,6 +15,7 @@ export interface ParentReportFeeRecord {
   year: string | null;
   standardId: string | null;
   standardName: string | null;
+  ancillary?: ParentReportAncillaryCosts;
 }
 
 export interface FeeGapReference {
@@ -75,6 +80,8 @@ export function extractParentReportFeeRecord(
 
   if (amount === null) return null;
 
+  const ancillary = extractAncillaryLineItems(data);
+
   return {
     id,
     amount,
@@ -97,6 +104,7 @@ export function extractParentReportFeeRecord(
       typeof data.standard === "string" && data.standard.trim()
         ? data.standard.trim()
         : null,
+    ...(ancillary ? { ancillary } : {}),
   };
 }
 
